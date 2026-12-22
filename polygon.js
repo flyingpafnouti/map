@@ -61,6 +61,7 @@ function togglePolygonMode() {
     const mapEl = document.getElementById('map');
     if (polygonMode) {
         if (measureMode) toggleMeasureMode();
+        if (seuilMode) toggleSeuilMode();
         btn.classList.add('btn-active');
         mapEl.classList.add('polygon-mode');
         map.doubleClickZoom.disable();

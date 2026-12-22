@@ -479,6 +479,7 @@ body.no-transition .menu-toggle { animation: none; }
 .tool-emerald { --hue: #059669; --hue-soft: #d1fae5; }
 .tool-teal    { --hue: #0891b2; --hue-soft: #cffafe; }
 .tool-violet  { --hue: #7c3aed; --hue-soft: #ede9fe; }
+.tool-lime    { --hue: #65a30d; --hue-soft: #ecfccb; }
 
 /* Active map tool (class toggled by script.js) */
 .tool.btn-active {
@@ -1160,6 +1161,20 @@ body.no-transition .menu-toggle { animation: none; }
 }
 
 .polygon-threshold-result b { color: var(--text); }
+
+/* Seuil tool (seuil.js): takeoff place and results */
+
+.seuil-takeoff {
+    margin-bottom: 14px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+
+.seuil-takeoff:empty { display: none; }
+
+.seuil-takeoff i { color: #ea580c; }
+
+.seuil-takeoff b { color: var(--text); }
 
 /* Height chart of the polygon tool */
 

@@ -17,6 +17,7 @@ let measurePoints = [];
 let measureLine = null;
 let measurePreviewLine = null;
 let measureVertexMarkers = [];
+let seuilMode = false;         // state of the Seuil tool (seuil.js)
 
 function initMap() {
     // rotate: map rotation from leaflet-rotate, driven by geoloc.js only (no
@@ -30,6 +31,10 @@ function initMap() {
     createBasemap('openstreetmap').addTo(map);
 
     map.on('click', function(e) {
+        if (seuilMode) {
+            seuilClick(e.latlng);
+            return;
+        }
         if (polygonMode) {
             addPolygonPoint(e.latlng);
             return;
@@ -100,6 +105,10 @@ function initMap() {
 
     map.on('contextmenu', function(e) {
         e.originalEvent.preventDefault();
+        if (seuilMode) {
+            seuilRightClick();
+            return;
+        }
         if (polygonMode) {
             finishPolygon();
             return;
@@ -190,6 +199,11 @@ function updateModeHint() {
     if (measureMode) hints.push('Distance : clic gauche pour ajouter, clic droit pour terminer');
     if (altitudeMode) hints.push('Altitude : survolez la carte');
     if (polygonMode) hints.push('Polygone : cliquez les sommets, clic droit ou premier sommet pour fermer');
+    if (seuilMode) {
+        hints.push(seuilStep === 'draw' ? 'Seuil : cliquez les sommets, clic droit ou premier sommet pour fermer'
+            : seuilStep === 'takeoff' ? 'Seuil : cliquez le lieu de décollage'
+            : 'Seuil : clic sur la carte pour dessiner un nouveau polygone');
+    }
     const el = document.getElementById('modeHint');
     el.textContent = hints.join(' · ');
     el.parentElement.classList.toggle('has-mode', hints.length > 0);
@@ -360,6 +374,7 @@ function toggleHeadingMode() {
     headingMode = !headingMode;
     headingPoints = [];
     if (headingMode) {
+        if (seuilMode) toggleSeuilMode();
         document.getElementById('headingBtn').classList.add('btn-active');
         document.getElementById('map').classList.add('heading-mode');
         log('🧭 Mode mesure de cap activé - Clic gauche sur 2 points pour mesurer', 'success');
@@ -397,6 +412,7 @@ function toggleMeasureMode() {
     measureMode = !measureMode;
     const btn = document.getElementById('measureBtn');
     if (measureMode) {
+        if (seuilMode) toggleSeuilMode();
         if (polygonMode) togglePolygonMode();
         btn.classList.add('btn-active');
         document.getElementById('map').classList.add('measure-mode');
@@ -900,6 +916,8 @@ function clearMap() {
     if (altitudeMode) toggleAltitudeMode();
     if (measureMode) toggleMeasureMode();
     if (polygonMode) togglePolygonMode();
+    if (seuilMode) toggleSeuilMode();
+    clearSeuil();
     clearHeadingElements();
     clearMeasure();
     waypoints = [];

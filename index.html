@@ -86,6 +86,10 @@
                         <span class="tool-icon"><i class="fas fa-draw-polygon"></i></span>
                         <span class="tool-label">Polygone</span>
                     </button>
+                    <button class="tool tool-lime" id="seuilBtn" onclick="toggleSeuilMode()">
+                        <span class="tool-icon"><i class="fas fa-ruler-vertical"></i></span>
+                        <span class="tool-label">Seuil</span>
+                    </button>
                 </div>
             </section>
 
@@ -227,6 +231,29 @@
         </div>
     </div>
 
+    <div id="seuilModal" class="modal">
+        <div class="modal-content modal-wide">
+            <div class="modal-header">
+                <div class="modal-title">Seuil par rapport au décollage</div>
+                <button class="close" onclick="closeModal('seuilModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="seuilTakeoffLine" class="seuil-takeoff"></p>
+                <div class="polygon-threshold" id="seuilThresholdRow" hidden>
+                    <label for="seuilThreshold">Seuil (m)</label>
+                    <input type="number" id="seuilThreshold" min="0" step="1" inputmode="decimal" value="30"
+                           oninput="setSeuilThreshold(this.value)">
+                    <span id="seuilThresholdResult" class="polygon-threshold-result"></span>
+                </div>
+                <div id="seuilStats" class="profile-stats"></div>
+                <div id="seuilNotes" class="polygon-notes"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" onclick="closeModal('seuilModal')">Fermer</button>
+            </div>
+        </div>
+    </div>
+
     <div id="polygon3dModal" class="modal">
         <div class="modal-content modal-3d">
             <div class="modal-header">
@@ -308,6 +335,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="script.js"></script>
     <script src="polygon.js"></script>
+    <script src="seuil.js"></script>
     <script src="offline.js"></script>
     <script src="geoloc.js"></script>
 </body>

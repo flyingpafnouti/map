@@ -28,6 +28,7 @@ const SHELL = [
     './offline.js',
     './geoloc.js',
     './polygon.js',
+    './seuil.js',
     './polygon3d.js',
     './manifest.webmanifest',
     './icons/icon-192.png',
