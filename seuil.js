@@ -21,7 +21,7 @@
 const SEUIL_COLOR = '#65a30d'; // lime, --hue of .tool-lime in style.css
 // Fill of the max marker: not the lime of the takeoff marker, nor the violet
 // of the polygon tool's max marker, nor the red of the overlay.
-const SEUIL_MAX_COLOR = '#0891b2'; // teal, --hue of .tool-teal in style.css
+const SEUIL_MAX_COLOR = '#0891b2'; // teal
 
 let seuilStep = 'draw';        // 'draw' the polygon, 'takeoff' place to click, 'done'
 let seuilPoints = [];          // L.LatLng

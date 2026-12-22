@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Carto</title>
-    <meta name="description" content="Waypoints, mesures de cap et de distance, altimétrie et profils sur fonds OSM, IGN, marine et satellite.">
+    <meta name="description" content="Waypoints, mesures de cap et de distance, altimétrie sur fonds OSM, IGN, marine et satellite.">
     <meta name="theme-color" content="#4f46e5">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -77,10 +77,6 @@
                     <button class="tool tool-emerald" id="altitudeBtn" onclick="toggleAltitudeMode()">
                         <span class="tool-icon"><i class="fas fa-mountain"></i></span>
                         <span class="tool-label">Altitude</span>
-                    </button>
-                    <button class="tool tool-teal" onclick="showElevationProfile()">
-                        <span class="tool-icon"><i class="fas fa-chart-area"></i></span>
-                        <span class="tool-label">Profil</span>
                     </button>
                     <button class="tool tool-violet" id="polygonBtn" onclick="togglePolygonMode()">
                         <span class="tool-icon"><i class="fas fa-draw-polygon"></i></span>
@@ -185,22 +181,6 @@
             <div class="modal-footer">
                 <button class="btn btn-ghost" onclick="closeModal('waypointModal')">Annuler</button>
                 <button class="btn btn-primary" onclick="confirmAddWaypoint()">Ajouter</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="profileModal" class="modal">
-        <div class="modal-content modal-wide">
-            <div class="modal-header">
-                <div class="modal-title">Profil altimétrique</div>
-                <button class="close" onclick="closeModal('profileModal')">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div id="profileStats" class="profile-stats"></div>
-                <canvas id="profileChart" height="220"></canvas>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-ghost" onclick="closeModal('profileModal')">Fermer</button>
             </div>
         </div>
     </div>
@@ -332,7 +312,6 @@
     <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"
             integrity="sha384-MtIdllebpZyms2pw9K3YJl8BEqrKNQCdSFAySjeglab6z2PkeFdF4Lb9cDsnxQuG"
             crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="script.js"></script>
     <script src="polygon.js"></script>
     <script src="seuil.js"></script>

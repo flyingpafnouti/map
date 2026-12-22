@@ -477,7 +477,6 @@ body.no-transition .menu-toggle { animation: none; }
 .tool-amber   { --hue: #d97706; --hue-soft: #fef3c7; }
 .tool-pink    { --hue: #db2777; --hue-soft: #fce7f3; }
 .tool-emerald { --hue: #059669; --hue-soft: #d1fae5; }
-.tool-teal    { --hue: #0891b2; --hue-soft: #cffafe; }
 .tool-violet  { --hue: #7c3aed; --hue-soft: #ede9fe; }
 .tool-lime    { --hue: #65a30d; --hue-soft: #ecfccb; }
 

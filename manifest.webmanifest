@@ -1,7 +1,7 @@
 {
   "name": "Carto",
   "short_name": "Carto",
-  "description": "Waypoints, mesures de cap et de distance, altimétrie et profils sur fonds OSM, IGN, marine et satellite.",
+  "description": "Waypoints, mesures de cap et de distance, altimétrie sur fonds OSM, IGN, marine et satellite.",
   "lang": "fr",
   "dir": "ltr",
   "id": "./",
