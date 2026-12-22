@@ -1114,6 +1114,53 @@ body.no-transition .menu-toggle { animation: none; }
 
 .polygon-notes .polygon-error { color: #b91c1c; }
 
+/* Threshold of above-ground height: the cells above it are red on the map */
+
+.polygon-threshold {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 18px;
+}
+
+.polygon-threshold[hidden] { display: none; }
+
+.polygon-threshold label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.polygon-threshold input {
+    width: 96px;
+    height: 36px;
+    padding: 0 10px;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.polygon-threshold input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+.polygon-threshold-result {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.polygon-threshold-result b { color: var(--text); }
+
 /* Height chart of the polygon tool */
 
 .polygon-chart {

@@ -16,6 +16,10 @@
 // - Cells near a gap in the data are left out (see NO_DATA_MARGIN in
 //   script.js); each tile is read with that margin around it so the rule
 //   holds across tile borders.
+// - The window also takes a threshold of above-ground height (MNS - MNT): the
+//   cells above it are shown in red on the map, with their area and their
+//   share of the polygon. The heights of the current polygon stay in memory
+//   (polygonHeight), so changing the threshold reads no data again.
 //
 // Grid helpers (fetchGrid, unusableCells, the layers and constants) live in
 // script.js.
@@ -27,6 +31,9 @@ const POLY_PARALLEL = 4;             // tiles fetched at the same time
 const POLY_RETRIES = 2;              // extra attempts on a failed tile
 const POLY_CLOSE_PX = 20;            // click this close to the first vertex closes
 const POLY_COLOR = '#7c3aed';
+const POLY_THRESHOLD_DELAY = 150;    // ms after the last keystroke before the overlay is rebuilt
+const POLY_THRESHOLD_RGB = [225, 29, 72]; // red of the overlay, --danger in style.css
+const POLY_THRESHOLD_ALPHA = 115;    // 0.45 * 255
 const EARTH_RADIUS = 6371008.8;      // m, mean radius
 
 // Histograms for the quartiles: 0.1 m bins from -100 m (the no-data bound)
@@ -44,6 +51,9 @@ let polygonVertices = [];
 let polygonMaxMarker = null;
 let polygonRequest = null;   // AbortController of the computation in flight
 let polygonLastPts = null;   // vertices of the closed polygon, for the 3D view
+let polygonHeight = null;        // { grid, mask, height } of the closed polygon, for the threshold
+let polygonThresholdLayer = null; // red overlay of the cells above the threshold
+let polygonThresholdTimer = null;  // pending rebuild of that overlay
 
 function togglePolygonMode() {
     polygonMode = !polygonMode;
@@ -78,9 +88,13 @@ function addPolygonPoint(latlng) {
 }
 
 function isNearFirstVertex(latlng) {
-    const a = map.latLngToContainerPoint(polygonPoints[0]);
-    const b = map.latLngToContainerPoint(latlng);
-    return a.distanceTo(b) <= POLY_CLOSE_PX;
+    return isNearMapPoint(polygonPoints[0], latlng);
+}
+
+// True when two map points are within POLY_CLOSE_PX pixels of each other on
+// screen (a click that close to the first vertex closes the polygon).
+function isNearMapPoint(a, b) {
+    return map.latLngToContainerPoint(a).distanceTo(map.latLngToContainerPoint(b)) <= POLY_CLOSE_PX;
 }
 
 function redrawPolygon() {
@@ -139,6 +153,7 @@ function clearPolygon() {
     polygonPoints = [];
     polygonFinished = false;
     polygonLastPts = null;
+    releasePolygonHeight();
 }
 
 // Area on a local tangent plane (shoelace formula); accurate for zones of a
@@ -270,7 +285,9 @@ function histQuantile(hist, count, q) {
 }
 
 // mnt and mns cover the tile plus NO_DATA_MARGIN cells on each side.
-function accumulateTile(stats, grid, tile, mnt, mns) {
+// heights (polygonHeight) gets the mask and the height of every cell inside
+// the polygon where both grids are usable, at index r * cols + c.
+function accumulateTile(stats, grid, tile, mnt, mns, heights) {
     const m = NO_DATA_MARGIN;
     const w = tile.c1 - tile.c0 + 2 * m;
     const h = tile.r1 - tile.r0 + 2 * m;
@@ -298,6 +315,9 @@ function accumulateTile(stats, grid, tile, mnt, mns) {
             if (okT && okS) {
                 stats.bothCells++;
                 const h = zs - zt;
+                const k = r * grid.cols + c;
+                heights.mask[k] = 1;
+                heights.height[k] = h;
                 stats.histHeight[histBin(h)]++;
                 if (h < stats.heightMin) stats.heightMin = h;
                 if (h > stats.heightMax) {
@@ -315,6 +335,7 @@ function accumulateTile(stats, grid, tile, mnt, mns) {
 }
 
 function computePolygonStats(pts) {
+    releasePolygonHeight();
     const grid = polygonGrid(pts);
     if (grid.step === null) {
         const boxKm2 = grid.cols * grid.rows * GRID_STEP * GRID_STEP / 1e6;
@@ -345,6 +366,12 @@ function computePolygonStats(pts) {
     showPolygonMessage(progress(0), false);
 
     const stats = emptyPolygonStats();
+    const heights = {
+        grid,
+        mask: new Uint8Array(grid.cols * grid.rows),
+        height: new Float32Array(grid.cols * grid.rows)
+    };
+    polygonHeight = heights;
     let next = 0, done = 0;
     const worker = () => {
         if (next >= tiles.length) return Promise.resolve();
@@ -360,7 +387,7 @@ function computePolygonStats(pts) {
             fetchGridRetrying(MNS_LAYER, bbox, w, h, signal)
         ]).then(([mnt, mns]) => {
             if (signal.aborted) return;
-            accumulateTile(stats, grid, tile, mnt, mns);
+            accumulateTile(stats, grid, tile, mnt, mns, heights);
             done++;
             if (tiles.length > 1) {
                 log(`⬠ Tuile ${done}/${tiles.length}`, 'info');
@@ -382,6 +409,7 @@ function computePolygonStats(pts) {
             if (signal.aborted) return;
             controller.abort(); // stop the other tiles
             polygonRequest = null;
+            releasePolygonHeight(); // the grid is incomplete
             log(`Erreur polygone: ${err.message}`, 'error');
             showPolygonMessage(`Erreur : ${err.message}. Redessinez le polygone pour réessayer.`, true);
         });
@@ -397,6 +425,7 @@ function showPolygonMessage(text, isError, open = true) {
     p.textContent = text;
     document.getElementById('polygonNotes').replaceChildren(p);
     document.getElementById('polygon3dBtn').hidden = true;
+    document.getElementById('polygonThresholdRow').hidden = true;
     if (open) showModal('polygonModal');
 }
 
@@ -418,6 +447,12 @@ function polygon3dCall(name, ...args) {
     if (window.polygon3d) window.polygon3d[name](...args);
 }
 
+// Area in m², as km² (3 decimals), ha (2 decimals) or m².
+function polygonAreaStr(area) {
+    return area >= 1e6 ? `${(area / 1e6).toFixed(3)} km²`
+        : area >= 1e4 ? `${(area / 1e4).toFixed(2)} ha` : `${Math.round(area).toLocaleString('fr-FR')} m²`;
+}
+
 function showPolygonStats(stats, area, step) {
     if (stats.mntCells === 0 && stats.mnsCells === 0) {
         log('⚠️ Aucune donnée d\'altitude dans ce polygone', 'error');
@@ -426,8 +461,7 @@ function showPolygonStats(stats, area, step) {
     }
     const m = (z, ok) => (ok ? `${z.toFixed(1)} m` : '—');
     const hasT = stats.mntCells > 0, hasS = stats.mnsCells > 0, hasH = stats.bothCells > 0;
-    const areaStr = area >= 1e6 ? `${(area / 1e6).toFixed(3)} km²`
-        : area >= 1e4 ? `${(area / 1e4).toFixed(2)} ha` : `${area.toFixed(0)} m²`;
+    const areaStr = polygonAreaStr(area);
     const stat = (label, value) => `<div class="stat"><span>${label}</span><b>${value}</b></div>`;
 
     document.getElementById('polygonStats').innerHTML =
@@ -450,20 +484,132 @@ function showPolygonStats(stats, area, step) {
     }
     if (hasH) {
         const at = stats.heightMaxAt;
-        notes.push(`Sursol max en ${at.lat.toFixed(6)}, ${at.lon.toFixed(6)} (point violet sur la carte).`);
+        notes.push(`Sursol max en ${at.lat.toFixed(6)}, ${at.lon.toFixed(6)} (point violet sur la carte, cliquer pour rouvrir ces résultats).`);
+        notes.push('Zone rouge sur la carte : mailles où le sursol (MNS − MNT) dépasse le seuil réglable ci-dessus ; les mailles sans donnée ne sont jamais comptées.');
     }
     notes.push('Altitudes NGF-IGN69.');
     document.getElementById('polygonNotes').innerHTML = notes.map(n => `<p>${n}</p>`).join('');
 
     if (polygonMaxMarker) map.removeLayer(polygonMaxMarker);
+    // The marker stays after the window is closed: a click on it brings the
+    // results back. Their content is still in the window, so nothing is
+    // recomputed; the 3D window closes itself once hidden.
+    // The click must not reach the map: polygon mode stays active after a
+    // polygon is closed, so a bubbled click would start a new polygon (and
+    // clear this marker); measure and heading modes listen to map clicks too.
     polygonMaxMarker = hasH ? L.circleMarker([stats.heightMaxAt.lat, stats.heightMaxAt.lon], {
-        radius: 6, color: '#fff', weight: 2, fillColor: POLY_COLOR, fillOpacity: 1, interactive: false
+        radius: 6, color: '#fff', weight: 2, fillColor: POLY_COLOR, fillOpacity: 1,
+        interactive: true, title: 'Résultats du polygone', bubblingMouseEvents: false
+    }).on('click', e => {
+        L.DomEvent.stop(e.originalEvent);
+        closeModal('polygon3dModal');
+        showModal('polygonModal');
     }).addTo(map) : null;
 
     document.getElementById('polygon3dBtn').hidden = false;
     showModal('polygonModal'); // first, so the chart can measure its width
     renderPolygonChart(document.getElementById('polygonChart'), stats);
     log(`⬠ MNT ${m(stats.mntMin, hasT)} à ${m(stats.mntMax, hasT)} · MNS ${m(stats.mnsMin, hasS)} à ${m(stats.mnsMax, hasS)} · sursol max ${m(stats.heightMax, hasH)} · ${areaStr}`, 'success');
+
+    document.getElementById('polygonThresholdRow').hidden = !hasH;
+    if (hasH) applyPolygonThreshold(document.getElementById('polygonThreshold').value);
+}
+
+// Threshold of above-ground height: the cells of the polygon where
+// MNS - MNT > threshold are shown in red on the map, and the window gives
+// their area and their share of the polygon (of the cells with both grids
+// usable). The heights come from polygonHeight, so a new threshold reads no
+// data again. The overlay is independent of the window: it stays on the map
+// when the window is closed, and goes with the polygon when it is cleared.
+
+// Drops the height grid and the overlay: new polygon, failed computation or
+// nothing left.
+function releasePolygonHeight() {
+    clearTimeout(polygonThresholdTimer);
+    polygonThresholdTimer = null;
+    removePolygonThresholdLayer();
+    polygonHeight = null;
+}
+
+function removePolygonThresholdLayer() {
+    if (polygonThresholdLayer) { map.removeLayer(polygonThresholdLayer); polygonThresholdLayer = null; }
+}
+
+// Threshold typed in the window, in metres (a comma is accepted as the
+// decimal separator); null when empty or invalid.
+function parsePolygonThreshold(text) {
+    const t = parseFloat(String(text).trim().replace(',', '.'));
+    return Number.isFinite(t) && t >= 0 ? t : null;
+}
+
+// Called on each keystroke: the overlay is rebuilt once the typing pauses,
+// not for every character.
+function setPolygonThreshold(value) {
+    clearTimeout(polygonThresholdTimer);
+    polygonThresholdTimer = setTimeout(() => applyPolygonThreshold(value), POLY_THRESHOLD_DELAY);
+}
+
+// Red overlay of the cells of mask whose value is strictly above limit, in
+// the look of the polygon threshold: one pixel per cell, row 0 (north) at the
+// top like the grid, stretched over the bounds of the grid. Resolves to
+// { layer, count, total }: layer is an image overlay not yet added to the
+// map, null when no cell is above the limit; count is the number of cells
+// above it and total the number of masked cells. Shared with the Seuil tool.
+function buildThresholdOverlay(grid, mask, values, limit) {
+    const canvas = document.createElement('canvas');
+    canvas.width = grid.cols;
+    canvas.height = grid.rows;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(grid.cols, grid.rows);
+    const px = image.data;
+    const [red, green, blue] = POLY_THRESHOLD_RGB;
+    let total = 0, count = 0;
+    for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        total++;
+        if (values[i] <= limit) continue;
+        count++;
+        const k = i * 4;
+        px[k] = red;
+        px[k + 1] = green;
+        px[k + 2] = blue;
+        px[k + 3] = POLY_THRESHOLD_ALPHA;
+    }
+    let layer = null;
+    if (count > 0) {
+        ctx.putImageData(image, 0, 0);
+        const south = grid.north - grid.rows * grid.dLat;
+        const east = grid.west + grid.cols * grid.dLon;
+        layer = L.imageOverlay(canvas.toDataURL(), [[south, grid.west], [grid.north, east]], {
+            interactive: false
+        });
+    }
+    return { layer, count, total };
+}
+
+function applyPolygonThreshold(value) {
+    polygonThresholdTimer = null;
+    if (!polygonHeight) return;
+    const result = document.getElementById('polygonThresholdResult');
+    const threshold = parsePolygonThreshold(value);
+    if (threshold === null) {
+        removePolygonThresholdLayer();
+        result.textContent = 'Seuil non valide : aucune zone affichée.';
+        return;
+    }
+
+    const { grid, mask, height } = polygonHeight;
+    const { layer, count, total } = buildThresholdOverlay(grid, mask, height, threshold);
+
+    removePolygonThresholdLayer();
+    if (layer) {
+        polygonThresholdLayer = layer.addTo(map);
+    }
+
+    const areaStr = polygonAreaStr(count * grid.step * grid.step);
+    const pct = (count / total * 100).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    result.innerHTML = `Surface au-dessus du seuil : <b>${areaStr}</b> · Part du polygone : <b>${pct} %</b>`;
+    log(`⬠ Seuil ${String(threshold).replace('.', ',')} m : ${areaStr} (${pct} %) au-dessus`, 'info');
 }
 
 // Chart of the heights, as two panels side by side, each with its own axis:
